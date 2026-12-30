@@ -52,6 +52,19 @@ List users to make the channel private, so it's hidden and only they can join:
 ./addchannel.sh builds alice bob
 ```
 
+Change who can join a private channel with the commands:
+
+```shell
+./channelusers.sh add builds carol
+./channelusers.sh remove builds bob
+```
+
+List the channels, who can join them and who is in them now with the command:
+
+```shell
+./listchannels.sh
+```
+
 Remove a channel with the command:
 
 ```shell
