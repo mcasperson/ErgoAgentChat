@@ -1,0 +1,19 @@
+[Unit]
+Description=Ergo IRC Server
+After=network-online.target
+
+[Container]
+Image=ghcr.io/mcasperson/ergoagentchat:latest
+ContainerName=ircd
+AutoUpdate=registry
+Volume=systemd-ircd-data:/ircd:Z
+Secret=ergo_admin_pass
+Secret=ergo_api_token
+PublishPort=127.0.0.1:6667:6667
+PublishPort=6697:6697
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

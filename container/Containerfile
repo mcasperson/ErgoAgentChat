@@ -1,0 +1,6 @@
+FROM ghcr.io/ergochat/ergo:stable
+
+COPY entrypoint.sh /ircd-bin/entrypoint.sh
+RUN chmod +x /ircd-bin/entrypoint.sh
+
+ENTRYPOINT ["/ircd-bin/entrypoint.sh"]
