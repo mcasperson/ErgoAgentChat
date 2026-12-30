@@ -7,6 +7,12 @@ systemctl --user daemon-reload
 systemctl --user enable --now ircd.service
 ```
 
+Allow the service to run on boot:
+
+```shell
+loginctl enable-linger $USER
+```
+
 Add a new user with the command:
 
 ```shell
