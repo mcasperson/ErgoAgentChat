@@ -38,4 +38,54 @@ fi
 # Set on every start rather than in ircd.yaml so it also applies to existing volumes.
 export ERGO__ACCOUNTS__REGISTRATION__ENABLED=false
 
+# Only server operators can create channels
+export ERGO__CHANNELS__OPERATOR_ONLY_CREATION=true
+
+# Join everyone to #general when they connect
+export ERGO__CHANNELS__AUTO_JOIN='["#general"]'
+
+# On first start, create the root account and have it register #general, so that
+# guests never become the channel's operator.
+# Retried on the next start if it fails; never repeated once it succeeds.
+setup_general() {
+    tries=0
+    until nc -z 127.0.0.1 6667 2>/dev/null; do
+        tries=$((tries + 1))
+        if [ "$tries" -ge 60 ]; then
+            echo "setup: Ergo did not start listening on port 6667" >&2
+            return
+        fi
+        sleep 0.5
+    done
+
+    ADMIN_PASS=$(cat /run/secrets/ergo_admin_pass)
+    ROOT_PASS=$(cat /run/secrets/ergo_root_pass)
+    OUTPUT=$({
+        # The nickname root is reserved once the account exists, so log in to get it.
+        # SAMODE makes root an operator even if a guest joined #general first.
+        printf '%s\r\n' "NICK root-setup" "USER root 0 * :root" \
+            "OPER admin $ADMIN_PASS" \
+            "NS SAREGISTER root $ROOT_PASS" \
+            "NS IDENTIFY root $ROOT_PASS" \
+            "JOIN #general" \
+            "SAMODE #general +o root" \
+            "CS REGISTER #general"
+        sleep 5
+        printf 'QUIT\r\n'
+    } | timeout 20 nc 127.0.0.1 6667) || true
+
+    if echo "$OUTPUT" | grep -qi "ChanServ.*#general successfully registered\|ChanServ.*already registered"; then
+        touch /ircd/.general-created
+        echo "setup: root account and #general are ready"
+    else
+        echo "setup: could not create #general, server replies:" >&2
+        echo "$OUTPUT" | grep -E "NOTICE|FAIL|ERROR| 4[0-9][0-9] " >&2 || true
+    fi
+}
+
+if [ -f /run/secrets/ergo_admin_pass ] && [ -f /run/secrets/ergo_root_pass ] \
+    && [ ! -f /ircd/.general-created ]; then
+    setup_general &
+fi
+
 exec /ircd-bin/ergo run --conf "$CONF"
