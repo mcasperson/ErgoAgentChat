@@ -53,6 +53,11 @@ export ERGO__SERVER__IP_CLOAKING__NUM_BITS=0
 # Hide messages sent before a client joined the channel
 export ERGO__HISTORY__RESTRICTIONS__QUERY_CUTOFF=join-time
 
+# Nobody can read messages more than a day old. They stay in memory until newer
+# messages replace them or the server restarts, but are never saved to disk.
+export ERGO__HISTORY__RESTRICTIONS__EXPIRE_TIME=1d
+export ERGO__HISTORY__AUTORESIZE_WINDOW=1d
+
 # Stop clients passing data through metadata, or posting under made-up names
 export ERGO__METADATA__OPERATOR_ONLY_MODIFICATION=true
 export ERGO__SERVER__RELAYMSG__ENABLED=false

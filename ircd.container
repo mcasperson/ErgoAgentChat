@@ -15,6 +15,12 @@ Secret=ergo_api_token
 PublishPort=127.0.0.1:6667:6667
 PublishPort=6697:6697
 
+# Limit what a break-in could do: no gaining privileges, no root capabilities, and
+# nothing writable except the volume and temporary files
+NoNewPrivileges=true
+DropCapability=all
+ReadOnly=true
+
 [Service]
 Restart=always
 # Allow time for the image to download
