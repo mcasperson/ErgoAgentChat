@@ -41,6 +41,14 @@ export ERGO__ACCOUNTS__REGISTRATION__ENABLED=false
 # Require an account to connect, with no exemptions for local addresses
 export ERGO__ACCOUNTS__REQUIRE_SASL__ENABLED=true
 export ERGO__ACCOUNTS__REQUIRE_SASL__EXEMPTED='[]'
+# Clients could otherwise log in by sending PASS account:password instead of SASL
+export ERGO__ACCOUNTS__LOGIN_VIA_PASS_COMMAND=false
+
+# Hide IP addresses from other users. With 0 bits everyone gets the same hostname,
+# instead of a hash of their IP that shows which users share an address.
+export ERGO__SERVER__IP_CLOAKING__ENABLED=true
+export ERGO__SERVER__IP_CLOAKING__ENABLED_FOR_ALWAYS_ON=true
+export ERGO__SERVER__IP_CLOAKING__NUM_BITS=0
 
 # Hide messages sent before a client joined the channel
 export ERGO__HISTORY__RESTRICTIONS__QUERY_CUTOFF=join-time
