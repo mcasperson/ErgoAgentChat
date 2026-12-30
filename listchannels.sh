@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Lists every channel, who can join it, and who is in it now.
+# Lists every channel, who can join it, and who is in it.
+# Accounts stay in their channels while disconnected, so this includes them too.
 # Usage: ./listchannels.sh
 set -euo pipefail
 export LC_ALL=C
@@ -51,7 +52,7 @@ if ! grep -q " 381 root " <<<"$RESPONSE" || ! grep -q " PONG .*list-done" <<<"$R
     exit 1
 fi
 
-# Replies: 322 = channel, 324 = modes, 346 = user allowed in, 353 = users in it now.
+# Replies: 322 = channel, 324 = modes, 346 = user allowed in, 353 = users in it.
 # root is left out of the users, as this script's own login adds it to #general.
 # That also sends an extra 353, so skip users already seen.
 awk '
@@ -78,7 +79,7 @@ awk '
             private = modes[name] ~ /i/
             print name (private ? " (private)" : " (open)")
             print "  Can join: " (!private ? "everyone" : "root" (allowed[name] == "" ? "" : ", " allowed[name]))
-            print "  In channel now: " (online[name] == "" ? "nobody" : online[name])
+            print "  In channel: " (online[name] == "" ? "nobody" : online[name])
         }
     }
 ' <<<"$RESPONSE"

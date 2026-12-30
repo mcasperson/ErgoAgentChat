@@ -53,6 +53,11 @@ export ERGO__SERVER__IP_CLOAKING__NUM_BITS=0
 # Hide messages sent before a client joined the channel
 export ERGO__HISTORY__RESTRICTIONS__QUERY_CUTOFF=join-time
 
+# Keep accounts in their channels while they're disconnected, so they can read what
+# they missed. They're shown as away until they reconnect.
+export ERGO__ACCOUNTS__MULTICLIENT__ALWAYS_ON=opt-out
+export ERGO__ACCOUNTS__MULTICLIENT__AUTO_AWAY=opt-out
+
 # Nobody can read messages more than a day old. They stay in memory until newer
 # messages replace them or the server restarts, but are never saved to disk.
 export ERGO__HISTORY__RESTRICTIONS__EXPIRE_TIME=1d
@@ -71,7 +76,7 @@ export ERGO__CHANNELS__AUTO_JOIN='["#general"]'
 # On first start, create the root account and have it register #general, so that
 # guests never become the channel's operator.
 # Retried on the next start if it fails; never repeated once it succeeds.
-setup_general() {
+setup() {
     tries=0
     until nc -z 127.0.0.1 6667 2>/dev/null; do
         tries=$((tries + 1))
@@ -82,16 +87,38 @@ setup_general() {
         sleep 0.5
     done
 
-    ADMIN_PASS=$(cat /run/secrets/ergo_admin_pass)
-    ROOT_PASS=$(cat /run/secrets/ergo_root_pass)
+    [ -f /ircd/.general-created ] || create_root
 
-    # Connecting requires an account, so create root through the API first.
-    # This reports an error if root already exists, which is fine.
-    API_REPLY=$(wget -qO- \
+    # root is used by the admin scripts, so it must leave when they disconnect,
+    # instead of staying in every channel. Set on every start to cover old volumes.
+    REPLY=$(api ns/saset '{"accountName": "root", "alwaysOn": "off"}')
+    case $REPLY in
+        *'"success":true'*) ;;
+        *) echo "setup: could not turn off always-on for root: $REPLY" >&2 ;;
+    esac
+
+    [ -f /ircd/.general-created ] || create_general
+}
+
+# api <path> <json>
+api() {
+    wget -qO- \
         --header "Authorization: Bearer $(cat /run/secrets/ergo_api_token)" \
         --header "Content-Type: application/json" \
-        --post-data "{\"accountName\": \"root\", \"passphrase\": \"$ROOT_PASS\"}" \
-        http://127.0.0.1:8089/v1/ns/saregister 2>&1) || true
+        --post-data "$2" \
+        "http://127.0.0.1:8089/v1/$1" 2>&1 || true
+}
+
+# Connecting requires an account, so root has to be created through the API.
+# This reports an error if root already exists, which is fine.
+create_root() {
+    API_REPLY=$(api ns/saregister \
+        "{\"accountName\": \"root\", \"passphrase\": \"$(cat /run/secrets/ergo_root_pass)\"}")
+}
+
+create_general() {
+    ADMIN_PASS=$(cat /run/secrets/ergo_admin_pass)
+    ROOT_PASS=$(cat /run/secrets/ergo_root_pass)
 
     SASL=$(printf 'root\0root\0%s' "$ROOT_PASS" | base64 | tr -d '\n')
     OUTPUT=$({
@@ -101,7 +128,8 @@ setup_general() {
             "OPER admin $ADMIN_PASS" \
             "JOIN #general" \
             "SAMODE #general +o root" \
-            "CS REGISTER #general"
+            "CS REGISTER #general" \
+            "DEOPER"
         sleep 5
         printf 'QUIT\r\n'
     } | timeout 20 nc 127.0.0.1 6667) || true
@@ -117,8 +145,8 @@ setup_general() {
 }
 
 if [ -f /run/secrets/ergo_admin_pass ] && [ -f /run/secrets/ergo_root_pass ] \
-    && [ -f /run/secrets/ergo_api_token ] && [ ! -f /ircd/.general-created ]; then
-    setup_general &
+    && [ -f /run/secrets/ergo_api_token ]; then
+    setup &
 fi
 
 exec /ircd-bin/ergo run --conf "$CONF"

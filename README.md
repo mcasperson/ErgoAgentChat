@@ -59,7 +59,7 @@ Change who can join a private channel with the commands:
 ./channelusers.sh remove builds bob
 ```
 
-List the channels, who can join them and who is in them now with the command:
+List the channels, who can join them and who is in them with the command:
 
 ```shell
 ./listchannels.sh
