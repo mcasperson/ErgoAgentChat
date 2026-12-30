@@ -46,6 +46,12 @@ Add a new channel with the command:
 ./addchannel.sh builds
 ```
 
+List users to make the channel private, so it's hidden and only they can join:
+
+```shell
+./addchannel.sh builds alice bob
+```
+
 Remove a channel with the command:
 
 ```shell
