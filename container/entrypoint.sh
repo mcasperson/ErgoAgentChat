@@ -38,6 +38,17 @@ fi
 # Set on every start rather than in ircd.yaml so it also applies to existing volumes.
 export ERGO__ACCOUNTS__REGISTRATION__ENABLED=false
 
+# Require an account to connect, with no exemptions for local addresses
+export ERGO__ACCOUNTS__REQUIRE_SASL__ENABLED=true
+export ERGO__ACCOUNTS__REQUIRE_SASL__EXEMPTED='[]'
+
+# Hide messages sent before a client joined the channel
+export ERGO__HISTORY__RESTRICTIONS__QUERY_CUTOFF=join-time
+
+# Stop clients passing data through metadata, or posting under made-up names
+export ERGO__METADATA__OPERATOR_ONLY_MODIFICATION=true
+export ERGO__SERVER__RELAYMSG__ENABLED=false
+
 # Only server operators can create channels
 export ERGO__CHANNELS__OPERATOR_ONLY_CREATION=true
 
@@ -60,13 +71,21 @@ setup_general() {
 
     ADMIN_PASS=$(cat /run/secrets/ergo_admin_pass)
     ROOT_PASS=$(cat /run/secrets/ergo_root_pass)
+
+    # Connecting requires an account, so create root through the API first.
+    # This reports an error if root already exists, which is fine.
+    API_REPLY=$(wget -qO- \
+        --header "Authorization: Bearer $(cat /run/secrets/ergo_api_token)" \
+        --header "Content-Type: application/json" \
+        --post-data "{\"accountName\": \"root\", \"passphrase\": \"$ROOT_PASS\"}" \
+        http://127.0.0.1:8089/v1/ns/saregister 2>&1) || true
+
+    SASL=$(printf 'root\0root\0%s' "$ROOT_PASS" | base64 | tr -d '\n')
     OUTPUT=$({
-        # The nickname root is reserved once the account exists, so log in to get it.
-        # SAMODE makes root an operator even if a guest joined #general first.
-        printf '%s\r\n' "NICK root-setup" "USER root 0 * :root" \
+        # SAMODE makes root an operator even if someone else joined #general first
+        printf '%s\r\n' "CAP REQ :sasl" "NICK root" "USER root 0 * :root" \
+            "AUTHENTICATE PLAIN" "AUTHENTICATE $SASL" "CAP END" \
             "OPER admin $ADMIN_PASS" \
-            "NS SAREGISTER root $ROOT_PASS" \
-            "NS IDENTIFY root $ROOT_PASS" \
             "JOIN #general" \
             "SAMODE #general +o root" \
             "CS REGISTER #general"
@@ -79,12 +98,13 @@ setup_general() {
         echo "setup: root account and #general are ready"
     else
         echo "setup: could not create #general, server replies:" >&2
+        echo "$API_REPLY" >&2
         echo "$OUTPUT" | grep -E "NOTICE|FAIL|ERROR| 4[0-9][0-9] " >&2 || true
     fi
 }
 
 if [ -f /run/secrets/ergo_admin_pass ] && [ -f /run/secrets/ergo_root_pass ] \
-    && [ ! -f /ircd/.general-created ]; then
+    && [ -f /run/secrets/ergo_api_token ] && [ ! -f /ircd/.general-created ]; then
     setup_general &
 fi
 
