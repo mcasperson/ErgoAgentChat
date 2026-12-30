@@ -84,4 +84,9 @@ podman secret inspect --showsecret --format '{{.SecretData}}' ergo_root_pass
 ```
 
 The server requires every client to log in while connecting, so set up SASL PLAIN in your IRC client
-with the username `root` and this password. Accounts made with `adduser.sh` log in the same way.
+with the username and password of an account made with `adduser.sh`.
+
+Use your own account for everyday chat, not `root`. When you reconnect, the server sends your account
+the channel messages it missed, up to a day old. `root` can log in the same way, but it leaves its channels when it
+disconnects and isn't sent missed messages. Messages are only kept in memory, so restarting the
+server clears them.

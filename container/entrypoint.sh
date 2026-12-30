@@ -98,6 +98,7 @@ setup() {
     esac
 
     [ -f /ircd/.general-created ] || create_general
+    [ -f /ircd/.autoreplay-enabled ] || enable_autoreplay
 }
 
 # api <path> <json>
@@ -142,6 +143,46 @@ create_general() {
         echo "$API_REPLY" >&2
         echo "$OUTPUT" | grep -E "NOTICE|FAIL|ERROR| 4[0-9][0-9] " >&2 || true
     fi
+}
+
+# Send accounts the messages they missed when they reconnect. adduser.sh does this for
+# new accounts, so this only covers accounts made before it did. Done once, so users
+# can turn it off. Ergo has no server-wide default or API for this setting.
+enable_autoreplay() {
+    USERS=$(api ns/list '{}' | grep -o '"accountName":"[^"]*"' | cut -d'"' -f4)
+    case "
+$USERS
+" in
+        *"
+root
+"*) ;;
+        *) echo "setup: could not list accounts to turn on missed messages" >&2; return ;;
+    esac
+    USERS=$(echo "$USERS" | grep -vx root || true)
+
+    if [ -n "$USERS" ]; then
+        SASL=$(printf 'root\0root\0%s' "$(cat /run/secrets/ergo_root_pass)" | base64 | tr -d '\n')
+        OUTPUT=$({
+            printf '%s\r\n' "CAP REQ :sasl" "NICK root" "USER root 0 * :root" \
+                "AUTHENTICATE PLAIN" "AUTHENTICATE $SASL" "CAP END" \
+                "OPER admin $(cat /run/secrets/ergo_admin_pass)"
+            echo "$USERS" | while read -r NAME; do
+                printf 'NS SASET %s autoreplay-missed on\r\n' "$NAME"
+            done
+            printf 'DEOPER\r\n'
+            sleep 5
+            printf 'QUIT\r\n'
+        } | timeout 20 nc 127.0.0.1 6667) || true
+
+        CHANGED=$(echo "$OUTPUT" | grep -c "^:NickServ!.*Autoreplay of missed messages is enabled" || true)
+        if [ "$CHANGED" -ne "$(echo "$USERS" | wc -l)" ]; then
+            echo "setup: could not turn on missed messages for every account, server replies:" >&2
+            echo "$OUTPUT" | grep -E "NOTICE|FAIL|ERROR| 4[0-9][0-9] " >&2 || true
+            return
+        fi
+    fi
+    touch /ircd/.autoreplay-enabled
+    echo "setup: missed messages are sent to accounts when they reconnect"
 }
 
 if [ -f /run/secrets/ergo_admin_pass ] && [ -f /run/secrets/ergo_root_pass ] \

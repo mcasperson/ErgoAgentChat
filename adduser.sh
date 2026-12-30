@@ -39,4 +39,22 @@ if ! [[ $RESPONSE =~ \"success\":[[:space:]]*true ]]; then
     exit 1
 fi
 
+# Send the user the messages they missed when they reconnect. The API can't change this
+# setting, so log in as root inside the container, where the passwords are mounted.
+# The account works without it, so a failure here is only a warning.
+RESPONSE=$(podman exec ircd sh -c '
+  SASL=$(printf "root\0root\0%s" "$(cat /run/secrets/ergo_root_pass)" | base64 | tr -d "\n")
+  {
+    printf "%s\r\n" "CAP REQ :sasl" "NICK root" "USER root 0 * :root" \
+      "AUTHENTICATE PLAIN" "AUTHENTICATE $SASL" "CAP END" \
+      "OPER admin $(cat /run/secrets/ergo_admin_pass)" \
+      "NS SASET $1 autoreplay-missed on" "DEOPER"
+    sleep 2
+    printf "QUIT\r\n"
+  } | timeout 20 nc 127.0.0.1 6667
+' sh "$USERNAME") || true
+if ! grep -q "^:NickServ!.*Autoreplay of missed messages is enabled" <<<"$RESPONSE"; then
+    echo "Warning: created $USERNAME, but it won't be sent missed messages when it reconnects" >&2
+fi
+
 printf '%s\n' "$PASSWORD"
