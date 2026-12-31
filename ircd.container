@@ -1,6 +1,8 @@
 [Unit]
 Description=Ergo IRC Server
 After=network-online.target
+# Never give up restarting, however often it fails
+StartLimitIntervalSec=0
 
 [Container]
 Image=ghcr.io/mcasperson/ergoagentchat:latest
@@ -21,8 +23,19 @@ NoNewPrivileges=true
 DropCapability=all
 ReadOnly=true
 
+# Check that the server still answers clients, not just that it's running. If it fails 3
+# checks in a row, kill the container so that systemd restarts it.
+HealthCmd=echo QUIT | nc 127.0.0.1 6667 | grep -q ERROR
+HealthInterval=30s
+HealthTimeout=10s
+HealthRetries=3
+HealthStartPeriod=60s
+HealthOnFailure=kill
+
 [Service]
+# Restart whenever the server stops, unless it was stopped with systemctl
 Restart=always
+RestartSec=5
 # Allow time for the image to download
 TimeoutStartSec=900
 
